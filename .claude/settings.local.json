@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(/C:\\Users\\burne\\source\\web\\blog\\backend\\src\\services/**)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
