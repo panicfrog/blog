@@ -1,7 +1,7 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
-use chrono::{DateTime, Utc};
 
 #[derive(Debug, Serialize, Deserialize, FromRow)]
 pub struct Post {
@@ -79,6 +79,7 @@ pub struct UpdatePostRequest {
 #[derive(Debug, Deserialize)]
 pub struct CreateCategoryRequest {
     pub name: String,
+    #[allow(dead_code)]
     pub slug: String,
     pub description: Option<String>,
 }
@@ -86,6 +87,7 @@ pub struct CreateCategoryRequest {
 #[derive(Debug, Deserialize)]
 pub struct CreateTagRequest {
     pub name: String,
+    #[allow(dead_code)]
     pub slug: String,
 }
 
@@ -107,6 +109,7 @@ impl<T> ApiResponse<T> {
         }
     }
 
+    #[allow(dead_code)]
     pub fn error(message: String) -> Self {
         Self {
             success: false,

@@ -1,10 +1,11 @@
+use crate::handlers::*;
+use crate::services::{CategoryService, PostService, TagService};
+#[allow(unused_imports)]
 use axum::{
-    routing::{get, post, put, delete},
     Router,
+    routing::{delete, get, post, put},
 };
 use std::sync::Arc;
-use crate::handlers::*;
-use crate::services::{PostService, CategoryService, TagService};
 
 pub fn create_routes(
     post_service: Arc<PostService>,
@@ -14,7 +15,10 @@ pub fn create_routes(
     Router::new()
         .route("/posts", get(get_posts).post(create_post))
         .route("/posts/export", get(export_posts))
-        .route("/posts/:id", get(get_post).put(update_post).delete(delete_post))
+        .route(
+            "/posts/:id",
+            get(get_post).put(update_post).delete(delete_post),
+        )
         .route("/posts/slug/:slug", get(get_post_by_slug))
         .route("/categories", get(get_categories).post(create_category))
         .route("/tags", get(get_tags).post(create_tag))

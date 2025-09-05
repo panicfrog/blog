@@ -1,17 +1,18 @@
-mod models;
 mod database;
-mod middleware;
+mod error;
 mod handlers;
+mod middleware;
+mod models;
 mod routes;
 mod services;
 
+use axum::{Router, routing::get};
+use dotenvy;
+use services::{CategoryService, PostService, TagService};
 use std::sync::Arc;
-use axum::{routing::get, Router};
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-use dotenvy;
-use services::{PostService, CategoryService, TagService};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -37,10 +38,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 创建数据库连接池
     let pool = database::create_database_pool().await?;
-    
+
     // 运行数据库迁移
     database::run_migrations(&pool).await?;
-    
+
     // 创建服务实例
     let post_service = Arc::new(PostService::new(pool.clone()));
     let category_service = Arc::new(CategoryService::new(pool.clone()));
@@ -49,9 +50,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 配置CORS
     let cors_origins = std::env::var("CORS_ORIGINS")
         .unwrap_or_else(|_| "http://localhost:3000,http://localhost:5173".to_string());
-    
+
     let cors = CorsLayer::new()
-        .allow_origin(cors_origins.split(',').map(|s| s.parse().unwrap()).collect::<Vec<_>>())
+        .allow_origin(
+            cors_origins
+                .split(',')
+                .map(|s| s.parse().unwrap())
+                .collect::<Vec<_>>(),
+        )
         .allow_methods(tower_http::cors::Any)
         .allow_headers(tower_http::cors::Any);
 
@@ -59,11 +65,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = Router::new()
         .route("/", get(root))
         .route("/health", get(health_check))
-        .nest("/api", routes::create_routes(
-            post_service,
-            category_service,
-            tag_service,
-        ))
+        .nest(
+            "/api",
+            routes::create_routes(post_service, category_service, tag_service),
+        )
         .layer(cors)
         .layer(TraceLayer::new_for_http());
 

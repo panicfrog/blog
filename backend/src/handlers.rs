@@ -1,6 +1,6 @@
+use crate::error::AppError;
 use crate::services::{CategoryService, TagService};
 use crate::{models::*, services::PostService};
-use crate::middleware::AppError;
 use axum::{
     extract::{Path, Query},
     response::Json,
@@ -14,9 +14,9 @@ pub async fn get_posts(
 ) -> Result<Json<ApiResponse<PaginatedResponse<PostWithRelations>>>, AppError> {
     let page = params.page.unwrap_or(1);
     let per_page = params.per_page.unwrap_or(10);
-    
+
     let posts = post_service.get_posts(page, per_page, None, None).await?;
-    
+
     Ok(Json(ApiResponse::success(posts)))
 }
 
@@ -37,17 +37,17 @@ pub async fn get_post_by_slug(
 }
 
 pub async fn create_post(
-    axum::Json(req): axum::Json<CreatePostRequest>,
     axum::Extension(post_service): axum::Extension<Arc<PostService>>,
+    axum::Json(req): axum::Json<CreatePostRequest>,
 ) -> Result<Json<ApiResponse<PostWithRelations>>, AppError> {
     let post = post_service.create_post(req).await?;
     Ok(Json(ApiResponse::success(post)))
 }
 
 pub async fn update_post(
+    axum::Extension(post_service): axum::Extension<Arc<PostService>>,
     Path(id): Path<Uuid>,
     axum::Json(req): axum::Json<UpdatePostRequest>,
-    axum::Extension(post_service): axum::Extension<Arc<PostService>>,
 ) -> Result<Json<ApiResponse<PostWithRelations>>, AppError> {
     let post = post_service.update_post(id, req).await?;
     Ok(Json(ApiResponse::success(post)))
@@ -58,7 +58,9 @@ pub async fn delete_post(
     axum::Extension(post_service): axum::Extension<Arc<PostService>>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     post_service.delete_post(id).await?;
-    Ok(Json(ApiResponse::message("Post deleted successfully".to_string())))
+    Ok(Json(ApiResponse::message(
+        "Post deleted successfully".to_string(),
+    )))
 }
 
 pub async fn export_posts(
@@ -76,8 +78,8 @@ pub async fn get_categories(
 }
 
 pub async fn create_category(
-    axum::Json(req): axum::Json<CreateCategoryRequest>,
     axum::Extension(category_service): axum::Extension<Arc<CategoryService>>,
+    axum::Json(req): axum::Json<CreateCategoryRequest>,
 ) -> Result<Json<ApiResponse<Category>>, AppError> {
     let category = category_service.create_category(req).await?;
     Ok(Json(ApiResponse::success(category)))
@@ -91,8 +93,8 @@ pub async fn get_tags(
 }
 
 pub async fn create_tag(
-    axum::Json(req): axum::Json<CreateTagRequest>,
     axum::Extension(tag_service): axum::Extension<Arc<TagService>>,
+    axum::Json(req): axum::Json<CreateTagRequest>,
 ) -> Result<Json<ApiResponse<Tag>>, AppError> {
     let tag = tag_service.create_tag(req).await?;
     Ok(Json(ApiResponse::success(tag)))

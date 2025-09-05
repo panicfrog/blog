@@ -1,7 +1,8 @@
+use crate::error::AppError;
 use crate::models::*;
-use crate::AppError;
-use sqlx::PgPool;
 use slug::slugify;
+use sqlx::PgPool;
+use uuid::Uuid;
 
 pub struct PostService {
     pool: PgPool,
@@ -22,40 +23,43 @@ impl PostService {
         let offset = (page - 1) * per_page;
 
         // 简化查询，先获取基本文章信息
-        let posts_query = r#"
+        let posts = sqlx::query_as!(
+            Post,
+            r#"
             SELECT id, title, slug, content, summary, author, status, created_at, updated_at, published_at
             FROM posts 
             WHERE status = 'published'
             ORDER BY created_at DESC 
             LIMIT $1 OFFSET $2
-        "#;
-
-        let posts = sqlx::query_as::<_, Post>(posts_query)
-            .bind(per_page)
-            .bind(offset)
-            .fetch_all(&self.pool)
-            .await?;
+            "#,
+            per_page as i64,
+            offset as i64
+        )
+        .fetch_all(&self.pool)
+        .await?;
 
         // 为每篇文章手动添加分类和标签（简化版本）
         let mut posts_with_relations = Vec::new();
         for post in posts {
-            let categories = sqlx::query_as::<_, Category>(
+            let categories = sqlx::query_as!(
+                Category,
                 "SELECT c.id, c.name, c.slug, c.description, c.created_at, c.updated_at 
                  FROM categories c 
                  JOIN post_category pc ON c.id = pc.category_id 
-                 WHERE pc.post_id = $1"
+                 WHERE pc.post_id = $1",
+                post.id
             )
-            .bind(post.id)
             .fetch_all(&self.pool)
             .await?;
 
-            let tags = sqlx::query_as::<_, Tag>(
+            let tags = sqlx::query_as!(
+                Tag,
                 "SELECT t.id, t.name, t.slug, t.created_at, t.updated_at 
                  FROM tags t 
                  JOIN post_tag pt ON t.id = pt.tag_id 
-                 WHERE pt.post_id = $1"
+                 WHERE pt.post_id = $1",
+                post.id
             )
-            .bind(post.id)
             .fetch_all(&self.pool)
             .await?;
 
@@ -66,15 +70,15 @@ impl PostService {
             });
         }
 
-        let total: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM posts WHERE status = 'published'")
+        let total = sqlx::query!("SELECT COUNT(*) as count FROM posts WHERE status = 'published'")
             .fetch_one(&self.pool)
             .await?;
 
-        let total_pages = (total.0 + per_page as i64 - 1) / per_page as i64;
+        let total_pages = (total.count.unwrap_or(0) + per_page as i64 - 1) / per_page as i64;
 
         Ok(PaginatedResponse {
             items: posts_with_relations,
-            total: total.0,
+            total: total.count.unwrap_or(0),
             page,
             per_page,
             total_pages: total_pages as i32,
@@ -82,33 +86,36 @@ impl PostService {
     }
 
     pub async fn get_post(&self, id: Uuid) -> Result<PostWithRelations, AppError> {
-        let post = sqlx::query_as::<_, Post>(
+        let post = sqlx::query_as!(
+            Post,
             "SELECT id, title, slug, content, summary, author, status, created_at, updated_at, published_at 
-             FROM posts WHERE id = $1"
+             FROM posts WHERE id = $1",
+            id
         )
-        .bind(id)
         .fetch_optional(&self.pool)
         .await?;
 
         let post = post.ok_or_else(|| AppError::NotFound("Post not found".to_string()))?;
 
-        let categories = sqlx::query_as::<_, Category>(
+        let categories = sqlx::query_as!(
+            Category,
             "SELECT c.id, c.name, c.slug, c.description, c.created_at, c.updated_at 
              FROM categories c 
              JOIN post_category pc ON c.id = pc.category_id 
-             WHERE pc.post_id = $1"
+             WHERE pc.post_id = $1",
+            id
         )
-        .bind(id)
         .fetch_all(&self.pool)
         .await?;
 
-        let tags = sqlx::query_as::<_, Tag>(
+        let tags = sqlx::query_as!(
+            Tag,
             "SELECT t.id, t.name, t.slug, t.created_at, t.updated_at 
              FROM tags t 
              JOIN post_tag pt ON t.id = pt.tag_id 
-             WHERE pt.post_id = $1"
+             WHERE pt.post_id = $1",
+            id
         )
-        .bind(id)
         .fetch_all(&self.pool)
         .await?;
 
@@ -120,11 +127,12 @@ impl PostService {
     }
 
     pub async fn get_post_by_slug(&self, slug: &str) -> Result<PostWithRelations, AppError> {
-        let post = sqlx::query_as::<_, Post>(
+        let post = sqlx::query_as!(
+            Post,
             "SELECT id, title, slug, content, summary, author, status, created_at, updated_at, published_at 
-             FROM posts WHERE slug = $1"
+             FROM posts WHERE slug = $1",
+            slug
         )
-        .bind(slug)
         .fetch_optional(&self.pool)
         .await?;
 
@@ -132,23 +140,25 @@ impl PostService {
 
         let post_id = post.id;
 
-        let categories = sqlx::query_as::<_, Category>(
+        let categories = sqlx::query_as!(
+            Category,
             "SELECT c.id, c.name, c.slug, c.description, c.created_at, c.updated_at 
              FROM categories c 
              JOIN post_category pc ON c.id = pc.category_id 
-             WHERE pc.post_id = $1"
+             WHERE pc.post_id = $1",
+            post_id
         )
-        .bind(post_id)
         .fetch_all(&self.pool)
         .await?;
 
-        let tags = sqlx::query_as::<_, Tag>(
+        let tags = sqlx::query_as!(
+            Tag,
             "SELECT t.id, t.name, t.slug, t.created_at, t.updated_at 
              FROM tags t 
              JOIN post_tag pt ON t.id = pt.tag_id 
-             WHERE pt.post_id = $1"
+             WHERE pt.post_id = $1",
+            post_id
         )
-        .bind(post_id)
         .fetch_all(&self.pool)
         .await?;
 
@@ -212,7 +222,11 @@ impl PostService {
         self.get_post(post_id).await
     }
 
-    pub async fn update_post(&self, id: Uuid, req: UpdatePostRequest) -> Result<PostWithRelations, AppError> {
+    pub async fn update_post(
+        &self,
+        id: Uuid,
+        req: UpdatePostRequest,
+    ) -> Result<PostWithRelations, AppError> {
         let mut title = None;
         let mut content = None;
         let mut summary = None;
@@ -247,7 +261,7 @@ impl PostService {
                 summary = COALESCE($3, summary),
                 author = COALESCE($4, author),
                 status = COALESCE($5, status),
-                published_at = CASE WHEN $6 IS NOT NULL THEN $6 ELSE published_at END,
+                published_at = CASE WHEN $6::timestamptz IS NOT NULL THEN $6::timestamptz ELSE published_at END,
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = $7
             "#,
@@ -310,7 +324,8 @@ impl PostService {
     }
 
     pub async fn export_posts(&self) -> Result<Vec<PostWithRelations>, AppError> {
-        let posts = sqlx::query_as::<_, Post>(
+        let posts = sqlx::query_as!(
+            Post,
             "SELECT id, title, slug, content, summary, author, status, created_at, updated_at, published_at 
              FROM posts ORDER BY created_at DESC"
         )
@@ -319,23 +334,25 @@ impl PostService {
 
         let mut posts_with_relations = Vec::new();
         for post in posts {
-            let categories = sqlx::query_as::<_, Category>(
+            let categories = sqlx::query_as!(
+                Category,
                 "SELECT c.id, c.name, c.slug, c.description, c.created_at, c.updated_at 
                  FROM categories c 
                  JOIN post_category pc ON c.id = pc.category_id 
-                 WHERE pc.post_id = $1"
+                 WHERE pc.post_id = $1",
+                post.id
             )
-            .bind(post.id)
             .fetch_all(&self.pool)
             .await?;
 
-            let tags = sqlx::query_as::<_, Tag>(
+            let tags = sqlx::query_as!(
+                Tag,
                 "SELECT t.id, t.name, t.slug, t.created_at, t.updated_at 
                  FROM tags t 
                  JOIN post_tag pt ON t.id = pt.tag_id 
-                 WHERE pt.post_id = $1"
+                 WHERE pt.post_id = $1",
+                post.id
             )
-            .bind(post.id)
             .fetch_all(&self.pool)
             .await?;
 

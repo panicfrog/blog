@@ -1,7 +1,7 @@
+use crate::error::AppError;
 use crate::models::*;
-use crate::AppError;
-use sqlx::PgPool;
 use slug::slugify;
+use sqlx::PgPool;
 
 pub struct CategoryService {
     pool: PgPool,
@@ -25,7 +25,7 @@ impl CategoryService {
 
     pub async fn create_category(&self, req: CreateCategoryRequest) -> Result<Category, AppError> {
         let slug = slugify(&req.name);
-        
+
         let category = sqlx::query_as!(
             Category,
             "INSERT INTO categories (name, slug, description) VALUES ($1, $2, $3) RETURNING *",
@@ -62,7 +62,7 @@ impl TagService {
 
     pub async fn create_tag(&self, req: CreateTagRequest) -> Result<Tag, AppError> {
         let slug = slugify(&req.name);
-        
+
         let tag = sqlx::query_as!(
             Tag,
             "INSERT INTO tags (name, slug) VALUES ($1, $2) RETURNING *",
